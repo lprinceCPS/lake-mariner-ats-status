@@ -137,7 +137,7 @@
       started = true;
     }
     document.getElementById('upd').textContent = S.updated
-      ? new Date(S.updated).toLocaleString('en-US', {month:'numeric', day:'numeric', hour:'numeric', minute:'2-digit', timeZone:'America/New_York'}) + ' ET'
+      ? new Date(String(S.updated).replace(/(\.\d{3})\d*Z$/, '$1Z')).toLocaleString('en-US', {month:'numeric', day:'numeric', hour:'numeric', minute:'2-digit', timeZone:'America/New_York'}) + ' ET'
       : 'n/a';
     render();
   }
