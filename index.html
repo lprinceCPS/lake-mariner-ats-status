@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ATS Commissioning Status</title>
+<style>
+  :root{--bg:#0f1720;--panel:#17212c;--panel2:#1e2a37;--line:#2a3846;--text:#e8eef4;--muted:#8da0b3;--done:#22c55e;--none:#334252;--accent:#e31b23;--blue:#3b82f6}
+  *{box-sizing:border-box;min-width:0}
+  body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+  header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:18px 20px;border-bottom:3px solid var(--accent);background:#0b1118}
+  header h1{margin:0;font-size:21px}
+  header .sub{color:var(--muted);font-size:13px}
+  .stamp{color:var(--muted);font-size:12px;text-align:right}
+  .stamp b{color:var(--text)}
+  main{max-width:1200px;margin:0 auto;padding:18px 20px}
+  .hero{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:16px}
+  .hero .lbl{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.6px}
+  .hero .pct{font-size:52px;font-weight:800;line-height:1.05;margin-top:4px}
+  .hero .of{color:var(--muted);font-size:14px;margin-top:2px}
+  .bar{height:12px;background:var(--none);border-radius:7px;overflow:hidden;margin-top:12px}
+  .bar span{display:block;height:100%;background:var(--done)}
+  .bldgs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
+  @media (max-width:700px){.bldgs{grid-template-columns:1fr}}
+  .bldg{background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:14px;cursor:pointer}
+  .bldg.active{border-color:var(--blue)}
+  .bldg.off{opacity:.55;cursor:default}
+  .bldg .top{display:flex;justify-content:space-between;align-items:center}
+  .bldg h3{margin:0;font-size:22px}
+  .bldg .p{font-size:30px;font-weight:800;margin-top:6px}
+  .bldg .o{color:var(--muted);font-size:13px}
+  .tag{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;text-transform:uppercase;letter-spacing:.5px}
+  .tag.done{background:var(--done);color:#062b14}.tag.live{background:var(--blue);color:#fff}.tag.next{background:var(--panel2);color:var(--muted);border:1px solid var(--line)}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+  .panel h2{margin:0 0 12px;font-size:15px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+  .panel h2 small{color:var(--muted);font-weight:400;font-size:12px}
+  .halls{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+  .hall{background:var(--panel2);border:2px solid transparent;border-radius:10px;padding:12px;cursor:pointer}
+  .hall.active{border-color:var(--blue)}
+  .hall .t{display:flex;justify-content:space-between;font-weight:700;font-size:16px}
+  .hall .t span{color:var(--muted);font-weight:400;font-size:13px}
+  .hall .p{font-size:28px;font-weight:700;margin-top:4px}
+  .tabs{display:flex;gap:6px;flex-wrap:wrap}
+  .tab{background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:6px 12px;border-radius:999px;cursor:pointer;font-size:13px}
+  .tab.active{background:var(--blue);border-color:var(--blue)}
+  .hacmap{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px}
+  .half{grid-column:1/-1;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.6px;margin-top:4px}
+  .hac{border-radius:8px;padding:9px 4px;text-align:center;min-height:56px}
+  .hac .n{font-weight:700;font-size:13px}
+  .hac .c{font-size:12px;opacity:.95}
+  @media (max-width:700px){.hacmap{grid-template-columns:repeat(6,minmax(0,1fr))}.hero .pct{font-size:44px}}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin-top:10px}
+  .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-2px}
+  footer{color:var(--muted);font-size:11px;text-align:center;padding:16px}
+  .logo{background:#fff;border-radius:10px;padding:6px 10px;display:flex;align-items:center;flex:none}
+  .logo img{height:40px;width:auto;display:block}
+  .brand{display:flex;align-items:center;gap:14px}
+  @media (max-width:600px){.logo img{height:30px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo"><img src="curtis_logo.png" alt="Curtis Power Solutions"></span><div>
+    <h1>ATS Commissioning Status</h1>
+    <div class="sub">TeraWulf Lake Mariner Data Center &middot; Curtis Power Solutions</div>
+  </div></div>
+  <div class="stamp">Updated <b id="upd">...</b></div>
+</header>
+<main>
+  <section class="bldgs" id="bldgs"></section>
+
+  <section class="hero" id="heroSec">
+    <div class="lbl" id="heroLbl">Commissioning complete</div>
+    <div class="pct" id="pct">...</div>
+    <div class="of" id="of"></div>
+    <div class="bar"><span id="bar" style="width:0%"></span></div>
+  </section>
+
+  <section class="panel">
+    <h2>Data halls <small>Tap a building above, then a hall</small></h2>
+    <div class="halls" id="halls"></div>
+  </section>
+
+  <section class="panel">
+    <h2><span id="hacTitle">HAC map</span><span class="tabs" id="tabs"></span></h2>
+    <div class="hacmap" id="hacmap"></div>
+    <div class="legend">
+      <span><i style="background:var(--done)"></i>Complete</span>
+      <span><i style="background:var(--none)"></i>Remaining</span>
+    </div>
+  </section>
+</main>
+<footer>Complete = L3 configuration and L4 transfer test both passed. Updated automatically.</footer>
+
+<script>
+{
+  const pad = n => (n < 10 ? '0' : '') + n;
+  const fmt = n => n.toLocaleString('en-US');
+  const pc = (a, b) => b ? Math.round(a / b * 100) : 0;
+  const pct1 = (a, b) => { const p = b ? a / b * 100 : 0; return (p > 0 && p < 10 ? p.toFixed(1) : Math.round(p)); };
+
+  // ---- building definitions ----
+  // CB4: every switch listed from DLB CxAlloy IDs (2,142). 100A HACs have two switches per position.
+  const DOUBLED = {1:[1,2,3,4,5,6,7,8,9,10,11,12,15], 2:[1,2,4,5,6,7,8,9,10,11], 3:[], 4:[]};
+  const CB4 = [];
+  for (let dh = 1; dh <= 4; dh++)
+    for (let r = 1; r <= 24; r++)
+      for (let p = 1; p <= 18; p++) {
+        const hac = p <= 9 ? Math.ceil(r/2) : 12 + Math.ceil(r/2);
+        const base = 'ATS-BUS' + dh + '-R' + pad(r) + '-' + pad(p);
+        (DOUBLED[dh].includes(hac) ? [base + '-1', base + '-2'] : [base]).forEach(id => CB4.push({id, dh, hac}));
+      }
+  const CB4ID = {}; CB4.forEach(o => CB4ID[o.id] = o);
+
+  // CB3: DH1 = HAC 1-12, DH2 = HAC 13-24, 36 switches per HAC (864). IDs like "DH1-HAC 12-R24-ATS1".
+  const B = {
+    CB3: {halls:[1,2], hacs:{1:[1,12], 2:[13,24]}, perHac:36, total:864, split:false},
+    CB4: {halls:[1,2,3,4], hacs:{1:[1,24],2:[1,24],3:[1,24],4:[1,24]}, total:2142, split:true},
+    CB5: {halls:[], total:0}
+  };
+
+  let sel = 'CB4', selDH = 3, started = false;
+  const lastDH = {};
+  let cb3 = {}, cb4 = {};   // done counts keyed "dh-hac"
+
+  function load(S) {
+    cb3 = {}; cb4 = {};
+    (S.done || []).forEach(id => {
+      let m = /^DH(\d)-HAC ?(\d+)-/.exec(id);
+      if (m) { const k = m[1] + '-' + m[2]; cb3[k] = (cb3[k] || 0) + 1; return; }
+      const o = CB4ID[id];
+      if (o) { const k = o.dh + '-' + o.hac; cb4[k] = (cb4[k] || 0) + 1; }
+    });
+    if (!started) {
+      const h = [1,2,3,4].map(d => [d, hallDone('CB4', d)]).sort((a,b) => b[1]-a[1])[0];
+      if (h[1] > 0) selDH = h[0];
+      started = true;
+    }
+    document.getElementById('upd').textContent = S.updated
+      ? new Date(S.updated).toLocaleString('en-US', {month:'numeric', day:'numeric', hour:'numeric', minute:'2-digit', timeZone:'America/New_York'}) + ' ET'
+      : 'n/a';
+    render();
+  }
+
+  function hacTotal(b, dh, hac) {
+    if (b === 'CB3') return B.CB3.perHac;
+    return CB4.filter(o => o.dh === dh && o.hac === hac).length;
+  }
+  function hacDone(b, dh, hac) { return ((b === 'CB3' ? cb3 : cb4)[dh + '-' + hac]) || 0; }
+  function hallDone(b, dh) { const [a, z] = B[b].hacs[dh]; let n = 0; for (let h = a; h <= z; h++) n += hacDone(b, dh, h); return n; }
+  function hallTotal(b, dh) { const [a, z] = B[b].hacs[dh]; let n = 0; for (let h = a; h <= z; h++) n += hacTotal(b, dh, h); return n; }
+  function bldgDone(b) { return B[b].halls.reduce((n, d) => n + hallDone(b, d), 0); }
+
+  function render() {
+    // building cards
+    document.getElementById('bldgs').innerHTML = ['CB3','CB4','CB5'].map(b => {
+      if (!B[b].total) return '<div class="bldg off"><div class="top"><h3>' + b + '</h3><span class="tag next">Starting soon</span></div><div class="p">&mdash;</div><div class="o">Not started</div></div>';
+      const d = bldgDone(b), t = B[b].total, full = d >= t;
+      return '<div class="bldg' + (b === sel ? ' active' : '') + '" data-b="' + b + '"><div class="top"><h3>' + b + '</h3><span class="tag ' + (full ? 'done">Complete' : 'live">In progress') + '</span></div>' +
+        '<div class="p">' + pct1(d, t) + '%</div><div class="o">' + fmt(d) + ' of ' + fmt(t) + ' switches</div>' +
+        '<div class="bar"><span style="width:' + (d / t * 100) + '%"></span></div></div>';
+    }).join('');
+
+    const b = sel, d = bldgDone(b), t = B[b].total, p = t ? d / t * 100 : 0;
+    document.getElementById('heroLbl').textContent = b + ' commissioning complete';
+    document.getElementById('pct').textContent = (p < 10 && p > 0 ? p.toFixed(1) : Math.round(p)) + '%';
+    document.getElementById('of').textContent = fmt(d) + ' of ' + fmt(t) + ' transfer switches';
+    document.getElementById('bar').style.width = p + '%';
+
+    if (!B[b].halls.includes(selDH)) selDH = B[b].halls[0];
+    document.getElementById('halls').innerHTML = B[b].halls.map(dh => {
+      const hd = hallDone(b, dh), ht = hallTotal(b, dh);
+      return '<div class="hall' + (dh === selDH ? ' active' : '') + '" data-dh="' + dh + '">' +
+        '<div class="t">DH' + dh + ' <span>' + fmt(hd) + ' / ' + fmt(ht) + '</span></div>' +
+        '<div class="p">' + pc(hd, ht) + '%</div>' +
+        '<div class="bar"><span style="width:' + (ht ? hd / ht * 100 : 0) + '%"></span></div></div>';
+    }).join('');
+
+    document.getElementById('tabs').innerHTML = B[b].halls.map(dh =>
+      '<span class="tab' + (dh === selDH ? ' active' : '') + '" data-dh="' + dh + '">DH' + dh + '</span>').join('');
+    document.getElementById('hacTitle').textContent = b + ' DH' + selDH + ' HAC map';
+
+    const [a, z] = B[b].hacs[selDH];
+    const secs = B[b].split ? [['Top half', a, a + 11], ['Bottom half', a + 12, z]] : [['HACs', a, z]];
+    let h = '';
+    secs.forEach(([label, x, y]) => {
+      h += '<div class="half">' + label + '</div>';
+      for (let n = x; n <= y; n++) {
+        const k = hacDone(b, selDH, n), tt = hacTotal(b, selDH, n), f = tt ? Math.min(1, k / tt) : 0;
+        const bg = f >= 1 ? 'var(--done)' : f === 0 ? 'var(--none)'
+          : 'linear-gradient(0deg, rgba(34,197,94,.85) ' + (f*100) + '%, #334252 ' + (f*100) + '%)';
+        h += '<div class="hac" style="background:' + bg + '"><div class="n">HAC ' + n + '</div><div class="c">' + pc(k, tt) + '%</div></div>';
+      }
+    });
+    document.getElementById('hacmap').innerHTML = h;
+  }
+
+  document.addEventListener('click', e => {
+    const bl = e.target.closest('[data-b]');
+    if (bl) { lastDH[sel] = selDH; sel = bl.dataset.b; selDH = lastDH[sel] || B[sel].halls[0]; render(); return; }
+    const el = e.target.closest('[data-dh]');
+    if (el) { selDH = +el.dataset.dh; render(); }
+  });
+
+  function fetchStatus() {
+    const s = document.createElement('script');
+    s.src = 'status.js?t=' + Date.now();
+    s.onload = () => { try { load(window.STATUS || {}); } catch (err) { console.error(err); } s.remove(); };
+    s.onerror = () => s.remove();
+    document.head.appendChild(s);
+  }
+  fetchStatus();
+  setInterval(fetchStatus, 5 * 60 * 1000);
+}
+</script>
+</body>
+</html>
