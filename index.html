@@ -51,6 +51,23 @@
   @media (max-width:700px){.hacmap{grid-template-columns:repeat(6,minmax(0,1fr))}.hero .pct{font-size:44px}}
   .legend{display:flex;gap:14px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin-top:10px}
   .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-2px}
+  .dgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-bottom:12px}
+  .dk{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px}
+  .dk .l{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.5px}
+  .dk .v{font-size:24px;font-weight:700;margin-top:2px}
+  .d2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+  @media (max-width:700px){.d2{grid-template-columns:1fr}}
+  .dtab{overflow-x:auto}
+  table{width:100%;border-collapse:collapse}
+  th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);font-size:13px;white-space:nowrap}
+  th{color:var(--muted);font-weight:500;font-size:11px;text-transform:uppercase;letter-spacing:.5px}
+  td.num,th.num{text-align:right} td.prob{white-space:normal;min-width:220px;max-width:420px}
+  .pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600}
+  .pill.ns{background:#64748b;color:#fff}.pill.ip{background:var(--blue);color:#fff}.pill.wv{background:#f59e0b;color:#3a2502}
+  .pill.cp{background:var(--done);color:#062b14}.pill.cx{background:#334252;color:#cfd8e1}
+  input[type=search]{background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:7px 10px;border-radius:8px;min-width:200px;font-size:13px}
+  .hac .df{display:inline-block;font-size:10px;font-weight:700;background:#ef4444;color:#fff;border-radius:4px;padding:0 4px;margin-top:2px}
+  .empty{color:var(--muted);padding:8px 0}
   footer{color:var(--muted);font-size:11px;text-align:center;padding:16px}
   .logo{background:#fff;border-radius:10px;padding:6px 10px;display:flex;align-items:center;flex:none}
   .logo img{height:40px;width:auto;display:block}
@@ -87,10 +104,20 @@
     <div class="legend">
       <span><i style="background:var(--done)"></i>Complete</span>
       <span><i style="background:var(--none)"></i>Remaining</span>
+      <span id="defLegend" style="display:none"><i style="background:#ef4444"></i>Open deficiencies</span>
     </div>
   </section>
+
+  <section class="panel" id="defPanel">
+    <h2>CB4 deficiencies <small id="defUpd"></small>
+      <span class="tabs"><input type="search" id="dq" placeholder="Search ID, problem, cause..."><span class="tabs" id="dTabs"></span></span>
+    </h2>
+    <div class="dgrid" id="dKpis"></div>
+    <div class="d2"><div id="dCause"></div><div id="dOwner"></div></div>
+    <div class="dtab" id="dList"><div class="empty">Loading...</div></div>
+  </section>
 </main>
-<footer>Complete = L3 configuration and L4 transfer test both passed. Updated automatically.</footer>
+<footer>Complete = L3 configuration and L4 transfer test both passed. Deficiencies are tracked by Curtis Power Solutions; status updates every 15 minutes. Updated automatically.</footer>
 
 <script>
 {
@@ -151,6 +178,53 @@
   function hallTotal(b, dh) { const [a, z] = B[b].hacs[dh]; let n = 0; for (let h = a; h <= z; h++) n += hacTotal(b, dh, h); return n; }
   function bldgDone(b) { return B[b].halls.reduce((n, d) => n + hallDone(b, d), 0); }
 
+  // ---- deficiencies (deficiencies.js, CB4 only, no links) ----
+  const DSTAT = ['Not Started','In Progress','Waiting on Vendor','Completed','Cancelled'];
+  const DCLS = {'Not Started':'ns','In Progress':'ip','Waiting on Vendor':'wv','Completed':'cp','Cancelled':'cx'};
+  let DEFS = [], dFilter = 'open';
+  const val = x => x && typeof x === 'object' ? (x.Value || '') : (x || '');
+  const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const dStatus = d => val(d.Status) || 'Not Started';
+  const dOpen = d => !['Completed','Cancelled'].includes(dStatus(d));
+  const et = iso => iso ? new Date(String(iso).replace(/(\.\d{3})\d*Z$/, '$1Z')).toLocaleString('en-US', {month:'numeric', day:'numeric', hour:'numeric', minute:'2-digit', timeZone:'America/New_York'}) : '';
+  function hacDefs(dh, hac) { return DEFS.filter(d => dOpen(d) && CB4ID[d.Title] && CB4ID[d.Title].dh === dh && CB4ID[d.Title].hac === hac).length; }
+  function loadDefs(D) {
+    DEFS = (D && D.items) || [];
+    document.getElementById('defUpd').textContent = D && D.updated ? 'updated ' + et(D.updated) + ' ET' : '';
+    render();
+  }
+  function renderDefs() {
+    const open = DEFS.filter(dOpen), c = {};
+    DEFS.forEach(d => c[dStatus(d)] = (c[dStatus(d)] || 0) + 1);
+    document.getElementById('dKpis').innerHTML =
+      '<div class="dk" style="border-color:#ef4444"><div class="l">Open</div><div class="v" style="color:#ef4444">' + open.length + '</div></div>' +
+      DSTAT.map(s => '<div class="dk"><div class="l">' + s + '</div><div class="v">' + (c[s] || 0) + '</div></div>').join('');
+    const tally = (fn, label) => {
+      const t = {}; open.forEach(d => { const v = fn(d) || 'Not set'; t[v] = (t[v] || 0) + 1; });
+      const keys = Object.keys(t).sort((a, b) => t[b] - t[a]);
+      return '<table><tr><th>' + label + ' (open)</th><th class="num">Count</th></tr>' +
+        (keys.length ? keys.map(k => '<tr><td>' + esc(k) + '</td><td class="num"><b>' + t[k] + '</b></td></tr>').join('') : '<tr><td colspan="2" class="empty">None open.</td></tr>') + '</table>';
+    };
+    document.getElementById('dCause').innerHTML = tally(d => val(d.Cause), 'Cause');
+    document.getElementById('dOwner').innerHTML = tally(d => val(d.Owner) ? val(d.Owner) + (d.OwnerName ? ' (' + d.OwnerName + ')' : '') : '', 'Responsible');
+    document.getElementById('dTabs').innerHTML = [['open','Open'],['all','All'],['closed','Closed']].map(o =>
+      '<span class="tab' + (dFilter === o[0] ? ' active' : '') + '" data-df="' + o[0] + '">' + o[1] + '</span>').join('');
+    const q = (document.getElementById('dq').value || '').trim().toUpperCase();
+    const rows = DEFS.filter(d => (dFilter === 'all' || (dFilter === 'open') === dOpen(d)) &&
+        (!q || [d.Title, d.Problem, d.FoundBy, val(d.Cause), dStatus(d), val(d.Owner), d.OwnerName].join(' ').toUpperCase().includes(q)))
+      .sort((a, b) => (Date.parse(b.FoundDate) || 0) - (Date.parse(a.FoundDate) || 0));
+    document.getElementById('dList').innerHTML = !rows.length ? '<div class="empty">' + (DEFS.length ? 'Nothing matches.' : 'No deficiencies logged.') + '</div>' :
+      '<table><tr><th>DLB ID</th><th>Hall / HAC / STS</th><th>Status</th><th>Cause</th><th>Responsible</th><th>S1 / S2</th><th>Found (ET)</th><th>Found by</th><th>Problem</th><th>Closed</th></tr>' +
+      rows.map(d => {
+        const s = dStatus(d), o = CB4ID[d.Title], p = String(d.Problem || '');
+        return '<tr><td>' + esc(d.Title) + '</td><td>' + (o ? 'DH' + o.dh + ' / ' + o.hac + ' / ' + esc(d.STS || '') : esc([d.Hall, d.HAC, d.STS].filter(Boolean).join(' / '))) + '</td>' +
+          '<td><span class="pill ' + (DCLS[s] || 'ns') + '">' + esc(s) + '</span></td><td>' + esc(val(d.Cause)) + '</td>' +
+          '<td>' + esc(val(d.Owner)) + (d.OwnerName ? ' <span style="color:var(--muted)">' + esc(d.OwnerName) + '</span>' : '') + '</td>' +
+          '<td>' + esc(val(d.Source1) || '-') + ' / ' + esc(val(d.Source2) || '-') + '</td><td>' + et(d.FoundDate) + '</td><td>' + esc(d.FoundBy) + '</td>' +
+          '<td class="prob">' + esc(p) + '</td><td>' + et(d.ClosedDate) + '</td></tr>';
+      }).join('') + '</table>';
+  }
+
   function render() {
     // building cards
     document.getElementById('bldgs').innerHTML = ['CB3','CB4','CB5'].map(b => {
@@ -189,13 +263,18 @@
         const k = hacDone(b, selDH, n), tt = hacTotal(b, selDH, n), f = tt ? Math.min(1, k / tt) : 0;
         const bg = f >= 1 ? 'var(--done)' : f === 0 ? 'var(--none)'
           : 'linear-gradient(0deg, rgba(34,197,94,.85) ' + (f*100) + '%, #334252 ' + (f*100) + '%)';
-        h += '<div class="hac" style="background:' + bg + '"><div class="n">HAC ' + n + '</div><div class="c">' + pc(k, tt) + '%</div></div>';
+        const nd = b === 'CB4' ? hacDefs(selDH, n) : 0;
+        h += '<div class="hac" style="background:' + bg + '"><div class="n">HAC ' + n + '</div><div class="c">' + pc(k, tt) + '%</div>' + (nd ? '<div class="df">' + nd + ' def</div>' : '') + '</div>';
       }
     });
     document.getElementById('hacmap').innerHTML = h;
+    document.getElementById('defLegend').style.display = b === 'CB4' ? '' : 'none';
+    renderDefs();
   }
 
   document.addEventListener('click', e => {
+    const df = e.target.closest('[data-df]');
+    if (df) { dFilter = df.dataset.df; renderDefs(); return; }
     const bl = e.target.closest('[data-b]');
     if (bl) { lastDH[sel] = selDH; sel = bl.dataset.b; selDH = lastDH[sel] || B[sel].halls[0]; render(); return; }
     const el = e.target.closest('[data-dh]');
@@ -209,8 +288,16 @@
     s.onerror = () => s.remove();
     document.head.appendChild(s);
   }
-  fetchStatus();
-  setInterval(fetchStatus, 5 * 60 * 1000);
+  function fetchDefs() {
+    const s = document.createElement('script');
+    s.src = 'deficiencies.js?t=' + Date.now();
+    s.onload = () => { try { loadDefs(window.DEFICIENCIES || {}); } catch (err) { console.error(err); } s.remove(); };
+    s.onerror = () => { document.getElementById('dList').innerHTML = '<div class="empty">Deficiency data not available yet.</div>'; s.remove(); };
+    document.head.appendChild(s);
+  }
+  document.getElementById('dq').addEventListener('input', () => renderDefs());
+  fetchStatus(); fetchDefs();
+  setInterval(() => { fetchStatus(); fetchDefs(); }, 5 * 60 * 1000);
 }
 </script>
 </body>
