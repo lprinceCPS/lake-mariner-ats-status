@@ -68,6 +68,23 @@
   input[type=search]{background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:7px 10px;border-radius:8px;min-width:200px;font-size:13px}
   .hac .df{display:inline-block;font-size:10px;font-weight:700;background:#ef4444;color:#fff;border-radius:4px;padding:0 4px;margin-top:2px}
   .empty{color:var(--muted);padding:8px 0}
+  .hac.click{cursor:pointer;border:2px solid transparent}
+  .hac.sel{border-color:#fff}
+  .rows{display:grid;gap:10px;margin-top:14px}
+  .rowcard{background:var(--panel2);border-radius:8px;padding:10px}
+  .rowcard .rt{font-weight:600;margin-bottom:6px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  .rowcard .rt span{color:var(--muted);font-weight:400;font-size:12px}
+  .sw{display:flex;flex-wrap:wrap;gap:4px}
+  .s{font-size:12px;padding:5px 7px;border-radius:5px;background:var(--none);color:#cfd8e1;cursor:pointer;min-width:40px;text-align:center;border:2px solid transparent}
+  .s.done{background:var(--done);color:#062b14}
+  .s.def{border-color:#ef4444}
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;padding:16px;z-index:9}
+  .modal.show{display:flex}
+  .modal .box{background:var(--panel);border:1px solid var(--line);border-radius:12px;max-width:520px;width:100%;padding:16px}
+  .modal h3{margin:0 0 10px}
+  .kv{display:grid;grid-template-columns:120px 1fr;gap:4px 10px;font-size:13px}
+  .kv div:nth-child(odd){color:var(--muted)}
+  .close{float:right;cursor:pointer;color:var(--muted);font-size:22px;line-height:1}
   footer{color:var(--muted);font-size:11px;text-align:center;padding:16px}
   .logo{background:#fff;border-radius:10px;padding:6px 10px;display:flex;align-items:center;flex:none}
   .logo img{height:40px;width:auto;display:block}
@@ -104,8 +121,9 @@
     <div class="legend">
       <span><i style="background:var(--done)"></i>Complete</span>
       <span><i style="background:var(--none)"></i>Remaining</span>
-      <span id="defLegend" style="display:none"><i style="background:#ef4444"></i>Open deficiencies</span>
+      <span id="defLegend" style="display:none"><i style="background:transparent;outline:2px solid #ef4444"></i>Open deficiency</span>
     </div>
+    <div id="rowsWrap"></div>
   </section>
 
   <section class="panel" id="defPanel">
@@ -117,6 +135,7 @@
     <div class="dtab" id="dList"><div class="empty">Loading...</div></div>
   </section>
 </main>
+<div class="modal" id="modal"><div class="box" id="mbox"></div></div>
 <footer>Complete = L3 configuration and L4 transfer test both passed. Deficiencies are tracked by Curtis Power Solutions; status updates every 15 minutes. Updated automatically.</footer>
 
 <script>
@@ -135,7 +154,8 @@
       for (let p = 1; p <= 18; p++) {
         const hac = p <= 9 ? Math.ceil(r/2) : 12 + Math.ceil(r/2);
         const base = 'ATS-BUS' + dh + '-R' + pad(r) + '-' + pad(p);
-        (DOUBLED[dh].includes(hac) ? [base + '-1', base + '-2'] : [base]).forEach(id => CB4.push({id, dh, hac}));
+        const sts = p <= 9 ? r : r + 24;
+        (DOUBLED[dh].includes(hac) ? [['-1','1'], ['-2','2']] : [['','']]).forEach(([sfx, side]) => CB4.push({id: base + sfx, dh, hac, r, pos: p, side, sts}));
       }
   const CB4ID = {}; CB4.forEach(o => CB4ID[o.id] = o);
 
@@ -149,9 +169,10 @@
   let sel = 'CB4', selDH = 3, started = false;
   const lastDH = {};
   let cb3 = {}, cb4 = {};   // done counts keyed "dh-hac"
+  let DONE = new Set(), selHAC = null;
 
   function load(S) {
-    cb3 = {}; cb4 = {};
+    cb3 = {}; cb4 = {}; DONE = new Set(S.done || []);
     (S.done || []).forEach(id => {
       let m = /^DH(\d)-HAC ?(\d+)-/.exec(id);
       if (m) { const k = m[1] + '-' + m[2]; cb3[k] = (cb3[k] || 0) + 1; return; }
@@ -225,6 +246,43 @@
       }).join('') + '</table>';
   }
 
+  function openDef(id) { return DEFS.find(d => d.Title === id && dOpen(d)) || null; }
+  function lastDef(id) { return openDef(id) || DEFS.filter(d => d.Title === id).sort((a, b) => (Date.parse(b.FoundDate) || 0) - (Date.parse(a.FoundDate) || 0))[0] || null; }
+  function renderRows(b) {
+    const wrap = document.getElementById('rowsWrap');
+    if (b !== 'CB4') { wrap.innerHTML = ''; return; }
+    if (selHAC === null) { wrap.innerHTML = '<div class="empty" style="margin-top:12px">Tap a HAC to see every switch in it.</div>'; return; }
+    const arr = CB4.filter(o => o.dh === selDH && o.hac === selHAC);
+    const stsList = [...new Set(arr.map(o => o.sts))];
+    wrap.innerHTML = '<div class="rows">' + stsList.map(sts => {
+      const sw = arr.filter(o => o.sts === sts), dn = sw.filter(o => DONE.has(o.id)).length;
+      return '<div class="rowcard"><div class="rt">DH' + selDH + ' &middot; HAC ' + selHAC + ' &middot; STS ' + sts + ' <span>DLB R' + pad(sw[0].r) + ' &middot; ' + dn + '/' + sw.length + ' complete</span></div><div class="sw">' +
+        sw.map(o => '<span class="s' + (DONE.has(o.id) ? ' done' : '') + (openDef(o.id) ? ' def' : '') + '" data-sw="' + o.id + '" title="' + o.id + '">' + pad(o.pos) + (o.side ? '-' + o.side : '') + '</span>').join('') +
+        '</div></div>';
+    }).join('') + '</div>';
+  }
+  function showSw(id) {
+    const o = CB4ID[id]; if (!o) return;
+    const d = lastDef(id);
+    let h = '<span class="close" data-close="1">&times;</span><h3>' + esc(id) + '</h3><div class="kv">' +
+      '<div>Location</div><div>CB4 DH' + o.dh + ' &middot; HAC ' + o.hac + ' &middot; STS ' + o.sts + '</div>' +
+      '<div>Commissioning</div><div><b>' + (DONE.has(id) ? 'Complete' : 'Remaining') + '</b></div>';
+    if (d) {
+      const s = dStatus(d);
+      h += '<div>Deficiency</div><div><span class="pill ' + (DCLS[s] || 'ns') + '">' + esc(s) + '</span></div>' +
+        '<div>Cause</div><div>' + (esc(val(d.Cause)) || 'Not set') + '</div>' +
+        '<div>Responsible</div><div>' + (esc(val(d.Owner)) || 'Not set') + (d.OwnerName ? ' (' + esc(d.OwnerName) + ')' : '') + '</div>' +
+        '<div>Source 1 / 2</div><div>' + esc(val(d.Source1) || '-') + ' / ' + esc(val(d.Source2) || '-') + '</div>' +
+        '<div>Found</div><div>' + et(d.FoundDate) + ' ET' + (d.FoundBy ? ' by ' + esc(d.FoundBy) : '') + '</div>' +
+        '<div>Problem</div><div style="white-space:normal">' + esc(d.Problem) + '</div>' +
+        (d.ClosedDate ? '<div>Closed</div><div>' + et(d.ClosedDate) + ' ET</div>' : '');
+    } else {
+      h += '<div>Deficiency</div><div>None logged</div>';
+    }
+    document.getElementById('mbox').innerHTML = h + '</div>';
+    document.getElementById('modal').classList.add('show');
+  }
+
   function render() {
     // building cards
     document.getElementById('bldgs').innerHTML = ['CB3','CB4','CB5'].map(b => {
@@ -264,21 +322,28 @@
         const bg = f >= 1 ? 'var(--done)' : f === 0 ? 'var(--none)'
           : 'linear-gradient(0deg, rgba(34,197,94,.85) ' + (f*100) + '%, #334252 ' + (f*100) + '%)';
         const nd = b === 'CB4' ? hacDefs(selDH, n) : 0;
-        h += '<div class="hac" style="background:' + bg + '"><div class="n">HAC ' + n + '</div><div class="c">' + pc(k, tt) + '%</div>' + (nd ? '<div class="df">' + nd + ' def</div>' : '') + '</div>';
+        const ck = b === 'CB4' ? ' click' + (selHAC === n ? ' sel' : '') + '" data-hac="' + n : '';
+        h += '<div class="hac' + ck + '" style="background:' + bg + '"><div class="n">HAC ' + n + '</div><div class="c">' + pc(k, tt) + '%</div>' + (nd ? '<div class="df">' + nd + ' def</div>' : '') + '</div>';
       }
     });
     document.getElementById('hacmap').innerHTML = h;
     document.getElementById('defLegend').style.display = b === 'CB4' ? '' : 'none';
+    renderRows(b);
     renderDefs();
   }
 
   document.addEventListener('click', e => {
+    if (e.target.id === 'modal' || e.target.closest('[data-close]')) { document.getElementById('modal').classList.remove('show'); return; }
+    const sw = e.target.closest('[data-sw]');
+    if (sw) { showSw(sw.dataset.sw); return; }
+    const hc = e.target.closest('[data-hac]');
+    if (hc) { const n = +hc.dataset.hac; selHAC = selHAC === n ? null : n; render(); return; }
     const df = e.target.closest('[data-df]');
     if (df) { dFilter = df.dataset.df; renderDefs(); return; }
     const bl = e.target.closest('[data-b]');
-    if (bl) { lastDH[sel] = selDH; sel = bl.dataset.b; selDH = lastDH[sel] || B[sel].halls[0]; render(); return; }
+    if (bl) { selHAC = null; lastDH[sel] = selDH; sel = bl.dataset.b; selDH = lastDH[sel] || B[sel].halls[0]; render(); return; }
     const el = e.target.closest('[data-dh]');
-    if (el) { selDH = +el.dataset.dh; render(); }
+    if (el) { selDH = +el.dataset.dh; selHAC = null; render(); }
   });
 
   function fetchStatus() {
